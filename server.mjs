@@ -9,8 +9,8 @@ import http from 'http';
 import https from 'https';
 
 const app = express();
-const HTTP_PORT = 80;
-const HTTPS_PORT = 443;
+const HTTP_PORT = Number(process.env.HTTP_PORT) || 80;
+const HTTPS_PORT = Number(process.env.HTTPS_PORT) || 443;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -316,21 +316,53 @@ app.put('/:filename', (req, res) => {
     req.pipe(writeStream);
 });
 
+// Express decodes %2F in route params, so the name may contain "../". Accept only the
+// plain name of a regular file directly inside uploads/; return its path or null.
+const resolveUpload = (filename) => {
+    if (/[/\\\0]/.test(filename)) return null;
+
+    const filePath = path.resolve(uploadDirectory, filename);
+    if (path.dirname(filePath) !== uploadDirectory) return null;
+
+    try {
+        // lstat: do not follow symlinks out of uploads/
+        return fs.lstatSync(filePath).isFile() ? filePath : null;
+    } catch {
+        return null;
+    }
+};
+
 app.get('/download/:filename', (req, res) => {
     const filename = req.params.filename;
-    const filePath = path.join(uploadDirectory, filename);
+    const filePath = resolveUpload(filename);
 
-    if (fs.existsSync(filePath)) {
-        res.download(filePath, (err) => {
-            if (!err && !metadata[filename]) {
-                fs.unlinkSync(filePath);
-                delete metadata[filename];
-                console.log(`File deleted after single download: ${filename}`);
-            }
-        });
-    } else {
-        res.status(404).send('File not found');
+    if (!filePath) {
+        return res.status(404).send('File not found');
     }
+
+    res.download(filePath, (err) => {
+        if (err) {
+            // E.g. a parallel single-use download removed the file after the check above
+            if (!res.headersSent) {
+                res.removeHeader('Content-Disposition');
+                res.status(404).send('File not found');
+            }
+            return;
+        }
+        if (metadata[filename]) return;
+
+        // Async unlink: a parallel download may have removed the file already
+        fs.unlink(filePath, (unlinkErr) => {
+            if (unlinkErr) {
+                if (unlinkErr.code !== 'ENOENT') {
+                    console.error('Failed to delete file after download:', unlinkErr);
+                }
+                return;
+            }
+            delete metadata[filename];
+            console.log(`File deleted after single download: ${filename}`);
+        });
+    });
 });
 
 // Create HTTP server

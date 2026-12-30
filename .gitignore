@@ -1,0 +1,5 @@
+node_modules/
+uploads/
+upload_log.json
+nohup.out
+ssl/*.pem
