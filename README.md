@@ -30,6 +30,8 @@ curl -H "Trash-Upload-Expire: 24h" -T ./test.jpeg https://szmelc.com/
 ```
 
 ### === Server ===
+> Ports: `HTTP_PORT` / `HTTPS_PORT` env variables (default 80 / 443). Tests: `npm install && npm test` (needs `openssl`)
+
 Manage running service (server side):
 ```bash
 # check Container ID with

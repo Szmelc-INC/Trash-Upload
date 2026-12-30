@@ -341,19 +341,27 @@ app.get('/download/:filename', (req, res) => {
     }
 
     res.download(filePath, (err) => {
-        if (!err && !metadata[filename]) {
-            // Async unlink: a parallel download may have removed the file already
-            fs.unlink(filePath, (unlinkErr) => {
-                if (unlinkErr) {
-                    if (unlinkErr.code !== 'ENOENT') {
-                        console.error('Failed to delete file after download:', unlinkErr);
-                    }
-                    return;
-                }
-                delete metadata[filename];
-                console.log(`File deleted after single download: ${filename}`);
-            });
+        if (err) {
+            // E.g. a parallel single-use download removed the file after the check above
+            if (!res.headersSent) {
+                res.removeHeader('Content-Disposition');
+                res.status(404).send('File not found');
+            }
+            return;
         }
+        if (metadata[filename]) return;
+
+        // Async unlink: a parallel download may have removed the file already
+        fs.unlink(filePath, (unlinkErr) => {
+            if (unlinkErr) {
+                if (unlinkErr.code !== 'ENOENT') {
+                    console.error('Failed to delete file after download:', unlinkErr);
+                }
+                return;
+            }
+            delete metadata[filename];
+            console.log(`File deleted after single download: ${filename}`);
+        });
     });
 });
 

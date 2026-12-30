@@ -121,9 +121,10 @@ test('24h upload can be downloaded repeatedly', async () => {
     }
 });
 
-test('parallel downloads of a single-use file do not crash the server', async () => {
+test('parallel downloads of a single-use file are all answered', async () => {
     const name = await upload('race.txt', 'x'.repeat(1000));
-    await Promise.allSettled(Array.from({ length: 20 }, () => request('GET', `/download/${name}`)));
+    const results = await Promise.all(Array.from({ length: 50 }, () => request('GET', `/download/${name}`)));
+    for (const { status } of results) assert.ok(status === 200 || status === 404, `status ${status}`);
     assert.equal((await request('GET', '/')).status, 200);
     assert.equal(server.exitCode, null);
 });
